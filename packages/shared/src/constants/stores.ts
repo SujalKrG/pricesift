@@ -1,0 +1,1 @@
+export const STORES = ["amazon", "flipkart", "myntra"] as const;
