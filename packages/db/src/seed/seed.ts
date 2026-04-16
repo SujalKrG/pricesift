@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { dbClient } from "../client";
 
 async function seed() {
