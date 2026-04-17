@@ -6,6 +6,7 @@ import {
   UnsupportedUrlError,
 } from "@pricesift/scrapers";
 import { PrismaService } from "../integrations/db/prisma.service";
+import { AlertEngineService } from "./alert-engine.service";
 
 export interface SyncStats {
   processed: number;
@@ -19,7 +20,10 @@ export class ProductSyncService {
   private readonly logger = new Logger(ProductSyncService.name);
   private readonly scraperRegistry = new ScraperRegistry();
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly alertEngine: AlertEngineService,
+  ) {}
 
   async syncActiveProducts(batchSize: number): Promise<SyncStats> {
     const stats: SyncStats = {
@@ -98,6 +102,11 @@ export class ProductSyncService {
     const stockChanged = product.currentInStock !== scraped.inStock;
 
     if (priceChanged || stockChanged) {
+      const priorLowest = await this.prisma.productSnapshot.aggregate({
+        where: { productId: product.id },
+        _min: { price: true },
+      });
+
       await this.prisma.$transaction(async (tx) => {
         await tx.product.update({
           where: { id: product.id },
@@ -119,6 +128,36 @@ export class ProductSyncService {
           },
         });
       });
+
+      if (priceChanged) {
+        try {
+          const createdAlerts = await this.alertEngine.evaluatePriceAlerts({
+            productId: product.id,
+            productTitle: product.title,
+            productUrl: product.url,
+            oldPrice: product.currentPrice,
+            newPrice: scraped.price,
+            priorLowestPrice: priorLowest._min.price ?? null,
+          });
+
+          this.logger.log(
+            JSON.stringify({
+              event: "alerts_evaluated",
+              productId: product.id,
+              createdAlerts,
+            }),
+          );
+        } catch (error: unknown) {
+          const message = error instanceof Error ? error.message : "Unknown error";
+          this.logger.error(
+            JSON.stringify({
+              event: "alerts_evaluation_failed",
+              productId: product.id,
+              message,
+            }),
+          );
+        }
+      }
 
       this.logger.log(
         JSON.stringify({
