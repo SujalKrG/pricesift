@@ -20,8 +20,8 @@ function isValidProductUrl(value: string): boolean {
   }
 }
 
-function dashboardHref(userId: string): string {
-  return userId ? `/dashboard?userId=${encodeURIComponent(userId)}` : "/dashboard";
+function dashboardHref(): string {
+  return "/dashboard";
 }
 
 export function AddProductForm({ userId }: AddProductFormProps) {
@@ -39,7 +39,7 @@ export function AddProductForm({ userId }: AddProductFormProps) {
     setError(null);
 
     if (!userId) {
-      setError("Missing user context. Open this page from your dashboard and try again.");
+      setError("We couldn't load your workspace. Please reopen PriceSift from your dashboard.");
       return;
     }
 
@@ -58,7 +58,7 @@ export function AddProductForm({ userId }: AddProductFormProps) {
     try {
       await createProduct({ userId, url: trimmedUrl });
       setSubmitState("success");
-      router.push(dashboardHref(userId));
+      router.push(dashboardHref());
       router.refresh();
     } catch (error) {
       setSubmitState("idle");
@@ -153,7 +153,7 @@ export function AddProductForm({ userId }: AddProductFormProps) {
               </button>
 
               <Link
-                href={dashboardHref(userId)}
+                href={dashboardHref()}
                 className="inline-flex items-center justify-center rounded-xl px-5 py-4 text-sm font-medium text-[#c2c6d6]/75 transition-colors hover:bg-[#2a2a2a] hover:text-[#e5e2e1]"
               >
                 Cancel

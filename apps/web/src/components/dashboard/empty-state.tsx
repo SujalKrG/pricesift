@@ -1,11 +1,7 @@
 import Link from "next/link";
 
-interface WatchlistEmptyStateProps {
-  userId: string;
-}
-
-export function WatchlistEmptyState({ userId }: WatchlistEmptyStateProps) {
-  const addHref = `/products/add${userId ? `?userId=${encodeURIComponent(userId)}` : ""}`;
+export function WatchlistEmptyState() {
+  const addHref = "/products/add";
 
   return (
     <section className="mx-auto max-w-6xl">

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { ProductDetailView } from "@/components/products/detail/product-detail-view";
 import { getProductById, getProductSnapshots } from "@/lib/api-client/endpoints/products";
+import { resolveActiveUserContext } from "@/lib/user-context/resolve-active-user";
 
 export const dynamic = "force-dynamic";
 
@@ -37,15 +38,15 @@ interface ProductPageProps {
 
 export default async function ProductPage({ params, searchParams }: ProductPageProps) {
   const [{ productId }, resolvedSearch] = await Promise.all([params, searchParams]);
-  const userId = resolvedSearch.userId ?? process.env.DASHBOARD_DEFAULT_USER_ID ?? "";
+  const { userId } = await resolveActiveUserContext(resolvedSearch);
   const range: RangeKey = isRangeKey(resolvedSearch.range) ? resolvedSearch.range : "90d";
 
   if (!userId) {
     return (
       <DashboardShell userId="" searchQuery="" activeFilter="all">
         <div className="rounded-xl border border-[#ffb4ab]/30 bg-[#3a2020] p-6 text-[#ffdad6]">
-          <p className="font-[Manrope] text-lg font-bold">Missing user context</p>
-          <p className="mt-2 text-sm text-[#ffdad6]/80">Open this page with a valid `?userId=` query to load product intelligence.</p>
+          <p className="font-[Manrope] text-lg font-bold">We couldn&apos;t load your workspace.</p>
+          <p className="mt-2 text-sm text-[#ffdad6]/80">Please reopen PriceSift from your dashboard.</p>
         </div>
       </DashboardShell>
     );
@@ -65,7 +66,7 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
             <h1 className="font-[Manrope] text-4xl font-extrabold tracking-tight text-[#e5e2e1] md:text-5xl">Product Detail</h1>
           </div>
           <Link
-            href={`/dashboard?userId=${encodeURIComponent(userId)}`}
+            href="/dashboard"
             className="inline-flex items-center gap-2 rounded-xl bg-[#2a2a2a] px-5 py-3 text-sm font-semibold text-[#e5e2e1] hover:bg-[#353534]"
           >
             <span className="material-symbols-outlined text-base">arrow_back</span>
@@ -73,7 +74,7 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
           </Link>
         </div>
 
-        <ProductDetailView product={product} snapshots={snapshots} userId={userId} range={range} />
+        <ProductDetailView product={product} snapshots={snapshots} range={range} />
       </DashboardShell>
     );
   } catch (error: unknown) {
@@ -86,7 +87,7 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
           <p className="mt-2 text-sm text-[#ffdad6]/80">{message}</p>
           <div className="mt-4">
             <Link
-              href={`/dashboard?userId=${encodeURIComponent(userId)}`}
+              href="/dashboard"
               className="inline-flex items-center gap-2 rounded-xl bg-[#2a2a2a] px-4 py-2 text-sm font-medium text-[#e5e2e1] hover:bg-[#353534]"
             >
               <span className="material-symbols-outlined text-base">arrow_back</span>
@@ -98,4 +99,3 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
     );
   }
 }
-

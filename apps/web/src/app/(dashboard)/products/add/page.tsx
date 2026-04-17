@@ -1,5 +1,6 @@
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { AddProductForm } from "@/components/products/add-product-form";
+import { resolveActiveUserContext } from "@/lib/user-context/resolve-active-user";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,18 @@ interface AddProductPageProps {
 
 export default async function AddProductPage({ searchParams }: AddProductPageProps) {
   const resolved = await searchParams;
-  const userId = resolved.userId ?? process.env.DASHBOARD_DEFAULT_USER_ID ?? "";
+  const { userId } = await resolveActiveUserContext(resolved);
+
+  if (!userId) {
+    return (
+      <DashboardShell userId="" searchQuery="" activeFilter="all">
+        <div className="rounded-xl border border-[#ffb4ab]/30 bg-[#3a2020] p-6 text-[#ffdad6]">
+          <p className="font-[Manrope] text-lg font-bold">We couldn&apos;t load your workspace.</p>
+          <p className="mt-2 text-sm text-[#ffdad6]/80">Please reopen PriceSift from your dashboard.</p>
+        </div>
+      </DashboardShell>
+    );
+  }
 
   return (
     <DashboardShell userId={userId} searchQuery="" activeFilter="all">

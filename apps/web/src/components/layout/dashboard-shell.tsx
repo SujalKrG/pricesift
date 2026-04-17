@@ -6,7 +6,7 @@ interface DashboardShellProps {
   userId: string;
   searchQuery: string;
   activeFilter: string;
-  activeNav?: "watchlist" | "alerts" | "insights" | "feed";
+  activeNav?: "watchlist" | "alerts" | "insights" | "feed" | "settings";
 }
 
 const navItems = [
@@ -23,7 +23,6 @@ function iconClass() {
 export function DashboardShell({ children, userId, searchQuery, activeFilter, activeNav = "watchlist" }: DashboardShellProps) {
   const filterHref = (value: string) => {
     const params = new URLSearchParams();
-    params.set("userId", userId);
     if (searchQuery) {
       params.set("q", searchQuery);
     }
@@ -42,7 +41,6 @@ export function DashboardShell({ children, userId, searchQuery, activeFilter, ac
         </div>
 
         <form className="mx-10 hidden max-w-xl flex-1 md:flex" action="/dashboard">
-          <input type="hidden" name="userId" value={userId} />
           <input type="hidden" name="filter" value={activeFilter} />
           <div className="relative w-full">
             <span className="material-symbols-outlined pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#c2c6d6]">
@@ -103,7 +101,13 @@ export function DashboardShell({ children, userId, searchQuery, activeFilter, ac
           ))}
 
           <div className="mt-10 border-t border-[#424754]/20 pt-10">
-            <Link href="/settings" className="flex items-center gap-4 rounded-full px-4 py-3 text-sm font-medium text-[#e5e2e1]/70 hover:bg-[#2a2a2a]">
+            <Link
+              href="/settings"
+              className={[
+                "flex items-center gap-4 rounded-full px-4 py-3 text-sm font-medium transition-all",
+                activeNav === "settings" ? "bg-[#201f1f] font-bold text-[#adc6ff] shadow-lg shadow-black/20" : "text-[#e5e2e1]/70 hover:bg-[#2a2a2a]",
+              ].join(" ")}
+            >
               <span className={iconClass()}>settings</span>
               <span>Intelligence Settings</span>
             </Link>
@@ -125,7 +129,10 @@ export function DashboardShell({ children, userId, searchQuery, activeFilter, ac
             trending_up
           </span>
         </Link>
-        <Link href="/settings" className="p-3 text-[#e5e2e1]/40 transition-all hover:text-[#adc6ff]">
+        <Link
+          href="/settings"
+          className={["p-3 transition-all", activeNav === "settings" ? "text-[#adc6ff]" : "text-[#e5e2e1]/40 hover:text-[#adc6ff]"].join(" ")}
+        >
           <span className={iconClass()}>person</span>
         </Link>
       </nav>

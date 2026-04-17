@@ -2,6 +2,7 @@ import { WatchlistEmptyState } from "@/components/dashboard/empty-state";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { WatchlistGrid } from "@/components/products/watchlist-grid";
 import { getProductsByUser } from "@/lib/api-client/endpoints/products";
+import { resolveActiveUserContext } from "@/lib/user-context/resolve-active-user";
 
 export const dynamic = "force-dynamic";
 
@@ -15,18 +16,19 @@ interface DashboardPageProps {
 
 export default async function DashboardPage({ searchParams }: DashboardPageProps) {
   const resolved = await searchParams;
-  const userId = resolved.userId ?? process.env.DASHBOARD_DEFAULT_USER_ID ?? "";
+  const { userId } = await resolveActiveUserContext(resolved);
+  const resolvedUserId = userId ?? "";
   const searchQuery = resolved.q?.trim() ?? "";
   const activeFilter = resolved.filter?.trim() || "all";
 
   let errorMessage: string | null = null;
 
   if (!userId) {
-    errorMessage = "Missing user context. Add ?userId=<your-user-id> to load your watchlist.";
+    errorMessage = "We couldn't load your workspace. Please reopen PriceSift from your dashboard.";
   }
 
   const products = !errorMessage
-    ? await getProductsByUser(userId).catch((error: unknown) => {
+    ? await getProductsByUser(resolvedUserId).catch((error: unknown) => {
         errorMessage = error instanceof Error ? error.message : "Failed to load watchlist";
         return [];
       })
@@ -52,7 +54,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
   });
 
   return (
-    <DashboardShell userId={userId} searchQuery={searchQuery} activeFilter={activeFilter}>
+    <DashboardShell userId={resolvedUserId} searchQuery={searchQuery} activeFilter={activeFilter}>
       <div className="mb-12 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
         <div>
           <p className="mb-2 text-sm font-medium uppercase tracking-wide text-[#adc6ff]">Personalized Curation</p>
@@ -61,19 +63,19 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
 
         <div className="flex flex-wrap gap-3">
           <a
-            href={`/dashboard?userId=${encodeURIComponent(userId)}&q=${encodeURIComponent(searchQuery)}&filter=all`}
+            href={`/dashboard?q=${encodeURIComponent(searchQuery)}&filter=all`}
             className={`rounded-xl px-5 py-3 text-sm font-medium transition-all ${activeFilter === "all" ? "bg-[#201f1f] text-[#adc6ff]" : "bg-[#2a2a2a] text-[#e5e2e1] hover:bg-[#353534]"}`}
           >
             All
           </a>
           <a
-            href={`/dashboard?userId=${encodeURIComponent(userId)}&q=${encodeURIComponent(searchQuery)}&filter=in_stock`}
+            href={`/dashboard?q=${encodeURIComponent(searchQuery)}&filter=in_stock`}
             className={`rounded-xl px-5 py-3 text-sm font-medium transition-all ${activeFilter === "in_stock" ? "bg-[#201f1f] text-[#adc6ff]" : "bg-[#2a2a2a] text-[#e5e2e1] hover:bg-[#353534]"}`}
           >
             In Stock
           </a>
           <a
-            href={`/dashboard?userId=${encodeURIComponent(userId)}&q=${encodeURIComponent(searchQuery)}&filter=lowest`}
+            href={`/dashboard?q=${encodeURIComponent(searchQuery)}&filter=lowest`}
             className={`rounded-xl px-5 py-3 text-sm font-medium transition-all ${activeFilter === "lowest" ? "bg-[#201f1f] text-[#adc6ff]" : "bg-[#2a2a2a] text-[#e5e2e1] hover:bg-[#353534]"}`}
           >
             Lowest
@@ -87,9 +89,9 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
           <p className="mt-2 text-sm text-[#ffdad6]/80">{errorMessage}</p>
         </div>
       ) : products.length === 0 ? (
-        <WatchlistEmptyState userId={userId} />
+        <WatchlistEmptyState />
       ) : (
-        <WatchlistGrid products={filteredProducts} userId={userId} hasActiveFilters={Boolean(searchQuery) || activeFilter !== "all"} />
+        <WatchlistGrid products={filteredProducts} hasActiveFilters={Boolean(searchQuery) || activeFilter !== "all"} />
       )}
     </DashboardShell>
   );

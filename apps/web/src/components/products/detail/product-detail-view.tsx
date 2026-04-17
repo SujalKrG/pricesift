@@ -6,7 +6,6 @@ type RangeKey = "7d" | "30d" | "90d" | "1y" | "all";
 interface ProductDetailViewProps {
   product: DashboardProduct;
   snapshots: ProductSnapshot[];
-  userId: string;
   range: RangeKey;
 }
 
@@ -190,16 +189,13 @@ function intelligenceMessage(stats: PriceStats): { heading: string; body: string
   };
 }
 
-function buildRangeHref(productId: string, userId: string, range: RangeKey): string {
+function buildRangeHref(productId: string, range: RangeKey): string {
   const query = new URLSearchParams();
-  if (userId) {
-    query.set("userId", userId);
-  }
   query.set("range", range);
   return `/products/${productId}?${query.toString()}`;
 }
 
-export function ProductDetailView({ product, snapshots, userId, range }: ProductDetailViewProps) {
+export function ProductDetailView({ product, snapshots, range }: ProductDetailViewProps) {
   const rangeSnapshots = filterSnapshotsByRange(snapshots, range);
   const effectiveSnapshots = rangeSnapshots.length > 0 ? rangeSnapshots : snapshots;
   const stats = computeStats(product, effectiveSnapshots);
@@ -300,7 +296,7 @@ export function ProductDetailView({ product, snapshots, userId, range }: Product
             {RANGE_OPTIONS.map((option) => (
               <Link
                 key={option.key}
-                href={buildRangeHref(product.id, userId, option.key)}
+                href={buildRangeHref(product.id, option.key)}
                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
                   range === option.key ? "bg-[#353534] text-[#adc6ff]" : "text-[#c2c6d6]/75 hover:text-[#e5e2e1]"
                 }`}

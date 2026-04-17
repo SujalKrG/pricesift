@@ -5,7 +5,6 @@ export type AlertsFilter = "all" | "important" | "price_drops" | "target_reached
 
 interface AlertsPageViewProps {
   alerts: AlertItem[];
-  userId: string;
   activeFilter: AlertsFilter;
 }
 
@@ -97,11 +96,8 @@ function alertBadge(type: string): { label: string; classes: string } {
   return { label: "Alert", classes: "bg-[#2a2a2a] text-[#c2c6d6]" };
 }
 
-function buildFilterHref(userId: string, filter: AlertsFilter): string {
+function buildFilterHref(filter: AlertsFilter): string {
   const query = new URLSearchParams();
-  if (userId) {
-    query.set("userId", userId);
-  }
   query.set("filter", filter);
   return `/alerts?${query.toString()}`;
 }
@@ -127,7 +123,7 @@ function transitionText(alert: AlertItem): { leftLabel: string; left: string; ri
   };
 }
 
-export function AlertsPageView({ alerts, userId, activeFilter }: AlertsPageViewProps) {
+export function AlertsPageView({ alerts, activeFilter }: AlertsPageViewProps) {
   const filteredAlerts = filterAlerts(alerts, activeFilter);
   const importantCount = alerts.filter((alert) => {
     const type = normalizeType(alert.type);
@@ -150,7 +146,7 @@ export function AlertsPageView({ alerts, userId, activeFilter }: AlertsPageViewP
           {FILTER_OPTIONS.map((option) => (
             <Link
               key={option.key}
-              href={buildFilterHref(userId, option.key)}
+              href={buildFilterHref(option.key)}
               className={`rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-[0.08em] ${
                 activeFilter === option.key ? "bg-[#353534] text-[#adc6ff]" : "text-[#c2c6d6]/75 hover:text-[#e5e2e1]"
               }`}
@@ -226,7 +222,7 @@ export function AlertsPageView({ alerts, userId, activeFilter }: AlertsPageViewP
 
                     <div className="md:col-span-3 md:flex md:justify-end">
                       <Link
-                        href={`/products/${alert.productId}${userId ? `?userId=${encodeURIComponent(userId)}` : ""}`}
+                        href={`/products/${alert.productId}`}
                         className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-br from-[#bdd2ff] to-[#5b95ff] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.08em] text-[#002e6a]"
                       >
                         View Product
@@ -260,4 +256,3 @@ export function AlertsPageView({ alerts, userId, activeFilter }: AlertsPageViewP
     </div>
   );
 }
-

@@ -1,6 +1,7 @@
 import { AlertsPageView, type AlertsFilter } from "@/components/alerts/alerts-page-view";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { getAlertsByUser } from "@/lib/api-client/endpoints/alerts";
+import { resolveActiveUserContext } from "@/lib/user-context/resolve-active-user";
 
 export const dynamic = "force-dynamic";
 
@@ -17,15 +18,15 @@ interface AlertsPageProps {
 
 export default async function AlertsPage({ searchParams }: AlertsPageProps) {
   const resolved = await searchParams;
-  const userId = resolved.userId ?? process.env.DASHBOARD_DEFAULT_USER_ID ?? "";
+  const { userId } = await resolveActiveUserContext(resolved);
   const filter: AlertsFilter = isAlertsFilter(resolved.filter) ? resolved.filter : "all";
 
   if (!userId) {
     return (
       <DashboardShell userId="" searchQuery="" activeFilter="all" activeNav="alerts">
         <div className="rounded-xl border border-[#ffb4ab]/30 bg-[#3a2020] p-6 text-[#ffdad6]">
-          <p className="font-[Manrope] text-lg font-bold">Missing user context</p>
-          <p className="mt-2 text-sm text-[#ffdad6]/80">Open this page with `?userId=` to load your alerts.</p>
+          <p className="font-[Manrope] text-lg font-bold">We couldn&apos;t load your workspace.</p>
+          <p className="mt-2 text-sm text-[#ffdad6]/80">Please reopen PriceSift from your dashboard.</p>
         </div>
       </DashboardShell>
     );
@@ -36,7 +37,7 @@ export default async function AlertsPage({ searchParams }: AlertsPageProps) {
 
     return (
       <DashboardShell userId={userId} searchQuery="" activeFilter="all" activeNav="alerts">
-        <AlertsPageView alerts={alerts} userId={userId} activeFilter={filter} />
+        <AlertsPageView alerts={alerts} activeFilter={filter} />
       </DashboardShell>
     );
   } catch (error: unknown) {

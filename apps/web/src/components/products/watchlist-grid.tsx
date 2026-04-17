@@ -3,7 +3,6 @@ import Link from "next/link";
 
 interface WatchlistGridProps {
   products: DashboardProduct[];
-  userId: string;
   hasActiveFilters?: boolean;
 }
 
@@ -93,7 +92,7 @@ function sparkPathFromPrice(price: number | null): string {
   return `M0,${p1} Q25,${p2} 50,${p3} T100,${p4}`;
 }
 
-export function WatchlistGrid({ products, userId, hasActiveFilters = false }: WatchlistGridProps) {
+export function WatchlistGrid({ products, hasActiveFilters = false }: WatchlistGridProps) {
   if (products.length === 0) {
     if (hasActiveFilters) {
       return (
@@ -119,7 +118,7 @@ export function WatchlistGrid({ products, userId, hasActiveFilters = false }: Wa
             className="group flex flex-col gap-6 rounded-xl border border-[#424754]/20 bg-[#1c1b1b] p-6 shadow-[0_40px_40px_-15px_rgba(0,0,0,0.3)] transition-all duration-500 hover:bg-[#201f1f]"
           >
             <Link
-              href={`/products/${product.id}${userId ? `?userId=${encodeURIComponent(userId)}` : ""}`}
+              href={`/products/${product.id}`}
               className="relative block aspect-square overflow-hidden rounded-lg border border-[#424754]/20 bg-[#101112]"
             >
               {product.imageUrl ? (
@@ -146,7 +145,7 @@ export function WatchlistGrid({ products, userId, hasActiveFilters = false }: Wa
 
             <div>
               <Link
-                href={`/products/${product.id}${userId ? `?userId=${encodeURIComponent(userId)}` : ""}`}
+                href={`/products/${product.id}`}
                 className="mb-1 block min-h-[56px] overflow-hidden font-[Manrope] text-lg font-bold text-[#e5e2e1] transition-colors group-hover:text-[#adc6ff] hover:text-[#adc6ff] [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2]"
               >
                 {product.title}
@@ -177,7 +176,7 @@ export function WatchlistGrid({ products, userId, hasActiveFilters = false }: Wa
       })}
 
       <Link
-        href={`/products/add${userId ? `?userId=${encodeURIComponent(userId)}` : ""}`}
+        href="/products/add"
         className="group flex min-h-[320px] flex-col items-center justify-center gap-4 rounded-xl border-2 border-dashed border-[#424754]/30 p-6 text-center transition-all hover:border-[#adc6ff]/50 hover:bg-[#adc6ff]/5"
       >
         <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#353534] text-[#adc6ff]/40 transition-colors group-hover:text-[#adc6ff]">
