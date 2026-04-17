@@ -63,34 +63,28 @@ export class ProductsService {
     const now = new Date();
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const product = await tx.product.create({
-          data: {
-            userId: createProductDto.userId,
-            url: createProductDto.url,
-            normalizedUrl,
-            title: scraped.title,
-            imageUrl: scraped.imageUrl ?? null,
-            store: scraped.store,
-            currency: scraped.currency,
-            currentPrice: scraped.price,
-            currentInStock: scraped.inStock,
-            lastCheckedAt: now,
-            lastPriceChangedAt: now,
+      return await this.prisma.product.create({
+        data: {
+          userId: createProductDto.userId,
+          url: createProductDto.url,
+          normalizedUrl,
+          title: scraped.title,
+          imageUrl: scraped.imageUrl ?? null,
+          store: scraped.store,
+          currency: scraped.currency,
+          currentPrice: scraped.price,
+          currentInStock: scraped.inStock,
+          lastCheckedAt: now,
+          lastPriceChangedAt: now,
+          snapshots: {
+            create: {
+              price: scraped.price,
+              currency: scraped.currency,
+              inStock: scraped.inStock,
+              capturedAt: now,
+            },
           },
-        });
-
-        await tx.productSnapshot.create({
-          data: {
-            productId: product.id,
-            price: scraped.price,
-            currency: scraped.currency,
-            inStock: scraped.inStock,
-            capturedAt: now,
-          },
-        });
-
-        return product;
+        },
       });
     } catch (error: unknown) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
@@ -111,6 +105,43 @@ export class ProductsService {
     return this.prisma.product.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
+    });
+  }
+
+  async findByIdForUser(userId: string, productId: string) {
+    const product = await this.prisma.product.findFirst({
+      where: {
+        id: productId,
+        userId,
+      },
+    });
+
+    if (!product) {
+      throw new NotFoundException("Product not found");
+    }
+
+    return product;
+  }
+
+  async findSnapshotsByProductForUser(userId: string, productId: string, limit: number) {
+    const safeLimit = Math.max(1, Math.min(limit, 365));
+
+    const product = await this.prisma.product.findFirst({
+      where: {
+        id: productId,
+        userId,
+      },
+      select: { id: true },
+    });
+
+    if (!product) {
+      throw new NotFoundException("Product not found");
+    }
+
+    return this.prisma.productSnapshot.findMany({
+      where: { productId },
+      orderBy: { capturedAt: "asc" },
+      take: safeLimit,
     });
   }
 }

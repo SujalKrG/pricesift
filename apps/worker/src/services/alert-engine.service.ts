@@ -3,27 +3,59 @@ import { Alert, Watch } from "@prisma/client";
 import { PrismaService } from "../integrations/db/prisma.service";
 import { TelegramService } from "./telegram.service";
 
-type AlertType = "price_drop" | "target_reached" | "lowest_price";
+type AlertType = "price_drop" | "target_reached" | "lowest_price" | "back_in_stock";
 
 interface AlertEvaluationInput {
   productId: string;
   productTitle: string;
   productUrl: string;
   oldPrice: number | null;
-  newPrice: number;
+  newPrice: number | null;
+  oldInStock: boolean | null;
+  newInStock: boolean | null;
+  oldCurrency: string | null;
+  newCurrency: string | null;
   priorLowestPrice: number | null;
+}
+
+interface AlertRuleMatch {
+  type: AlertType;
+  title: string;
+  message: string;
+  oldPrice: number | null;
+  newPrice: number | null;
+}
+
+export interface AlertEvaluationSummary {
+  created: number;
+  skippedCooldown: number;
+  skippedDuplicate: number;
+  skippedRuleNotMet: number;
+  failed: number;
+  createdTypes: AlertType[];
 }
 
 @Injectable()
 export class AlertEngineService {
   private readonly logger = new Logger(AlertEngineService.name);
+  private static readonly PRICE_EPSILON = 0.01;
+  private static readonly DUPLICATE_WINDOW_MS = 15 * 60 * 1000;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly telegramService: TelegramService,
   ) {}
 
-  async evaluatePriceAlerts(input: AlertEvaluationInput): Promise<number> {
+  async evaluateProductAlerts(input: AlertEvaluationInput): Promise<AlertEvaluationSummary> {
+    const summary: AlertEvaluationSummary = {
+      created: 0,
+      skippedCooldown: 0,
+      skippedDuplicate: 0,
+      skippedRuleNotMet: 0,
+      failed: 0,
+      createdTypes: [],
+    };
+
     const watches = await this.prisma.watch.findMany({
       where: {
         productId: input.productId,
@@ -32,61 +64,185 @@ export class AlertEngineService {
       orderBy: { createdAt: "asc" },
     });
 
-    let createdCount = 0;
+    if (watches.length === 0) {
+      return summary;
+    }
+
+    const hasCurrencyMismatch =
+      input.oldCurrency !== null &&
+      input.newCurrency !== null &&
+      input.oldCurrency !== input.newCurrency;
+
+    if (hasCurrencyMismatch) {
+      this.logger.warn(
+        JSON.stringify({
+          event: "alert_price_comparison_skipped_currency_mismatch",
+          productId: input.productId,
+          oldCurrency: input.oldCurrency,
+          newCurrency: input.newCurrency,
+        }),
+      );
+    }
 
     for (const watch of watches) {
-      const rules = this.getRuleMatches(watch, input);
+      const rules = this.getRuleMatches(watch, input, hasCurrencyMismatch);
+
+      if (rules.length === 0) {
+        summary.skippedRuleNotMet += 1;
+        continue;
+      }
 
       for (const rule of rules) {
-        const created = await this.createAlertWithCooldown({
-          watch,
-          type: rule.type,
-          title: rule.title,
-          message: rule.message,
-          productTitle: input.productTitle,
-          productUrl: input.productUrl,
-          oldPrice: input.oldPrice,
-          newPrice: input.newPrice,
-        });
+        try {
+          const result = await this.createAlertWithCooldown({
+            watch,
+            rule,
+            productTitle: input.productTitle,
+            productUrl: input.productUrl,
+          });
 
-        if (created) {
-          createdCount += 1;
+          if (result === "created") {
+            summary.created += 1;
+            summary.createdTypes.push(rule.type);
+          } else if (result === "skipped_cooldown") {
+            summary.skippedCooldown += 1;
+          } else if (result === "skipped_duplicate") {
+            summary.skippedDuplicate += 1;
+          }
+        } catch (error: unknown) {
+          summary.failed += 1;
+          const message = error instanceof Error ? error.message : "Unknown error";
+          this.logger.error(
+            JSON.stringify({
+              event: "alert_rule_evaluation_failed",
+              productId: input.productId,
+              watchId: watch.id,
+              type: rule.type,
+              message,
+            }),
+          );
         }
       }
     }
 
-    return createdCount;
+    return summary;
   }
 
-  private getRuleMatches(watch: Watch, input: AlertEvaluationInput): Array<{ type: AlertType; title: string; message: string }> {
-    const matches: Array<{ type: AlertType; title: string; message: string }> = [];
+  private getRuleMatches(watch: Watch, input: AlertEvaluationInput, hasCurrencyMismatch: boolean): AlertRuleMatch[] {
+    const matches: AlertRuleMatch[] = [];
 
-    if (watch.alertOnPriceDrop && input.oldPrice !== null && input.newPrice < input.oldPrice) {
+    if (
+      watch.alertOnPriceDrop &&
+      this.shouldCreatePriceDrop(input.oldPrice, input.newPrice, hasCurrencyMismatch)
+    ) {
       matches.push({
         type: "price_drop",
         title: "Price dropped",
-        message: `Price dropped from ${input.oldPrice} to ${input.newPrice}`,
+        message: `${input.productTitle} dropped from ${this.formatPrice(input.oldPrice, input.newCurrency)} to ${this.formatPrice(input.newPrice, input.newCurrency)}.`,
+        oldPrice: input.oldPrice,
+        newPrice: input.newPrice,
       });
     }
 
-    if (watch.targetPrice !== null && input.newPrice <= watch.targetPrice) {
+    if (
+      watch.targetPrice !== null &&
+      this.shouldCreateTargetReached(input.oldPrice, input.newPrice, watch.targetPrice, hasCurrencyMismatch)
+    ) {
       matches.push({
         type: "target_reached",
         title: "Target price reached",
-        message: `Price reached ${input.newPrice}, target was ${watch.targetPrice}`,
+        message: `${input.productTitle} is now at ${this.formatPrice(input.newPrice, input.newCurrency)}, meeting your target of ${this.formatPrice(watch.targetPrice, input.newCurrency)}.`,
+        oldPrice: input.oldPrice,
+        newPrice: input.newPrice,
       });
     }
 
-    const isLowestEver = input.priorLowestPrice === null || input.newPrice < input.priorLowestPrice;
-    if (watch.alertOnLowestPrice && isLowestEver) {
+    if (
+      watch.alertOnLowestPrice &&
+      this.shouldCreateLowestPrice(input.newPrice, input.priorLowestPrice, hasCurrencyMismatch)
+    ) {
       matches.push({
         type: "lowest_price",
         title: "New lowest price",
-        message: `New lowest observed price is ${input.newPrice}`,
+        message: `${input.productTitle} reached its lowest tracked price so far at ${this.formatPrice(input.newPrice, input.newCurrency)}.`,
+        oldPrice: input.oldPrice,
+        newPrice: input.newPrice,
+      });
+    }
+
+    if (watch.alertOnBackInStock && input.oldInStock === false && input.newInStock === true) {
+      matches.push({
+        type: "back_in_stock",
+        title: "Back in stock",
+        message: `${input.productTitle} is back in stock.`,
+        oldPrice: input.oldPrice,
+        newPrice: input.newPrice,
       });
     }
 
     return matches;
+  }
+
+  private shouldCreatePriceDrop(
+    oldPrice: number | null,
+    newPrice: number | null,
+    hasCurrencyMismatch: boolean,
+  ): boolean {
+    if (hasCurrencyMismatch || oldPrice === null || newPrice === null) {
+      return false;
+    }
+
+    return oldPrice - newPrice > AlertEngineService.PRICE_EPSILON;
+  }
+
+  private shouldCreateTargetReached(
+    oldPrice: number | null,
+    newPrice: number | null,
+    targetPrice: number,
+    hasCurrencyMismatch: boolean,
+  ): boolean {
+    if (hasCurrencyMismatch || oldPrice === null || newPrice === null) {
+      return false;
+    }
+
+    const wasAboveTarget = oldPrice - targetPrice > AlertEngineService.PRICE_EPSILON;
+    const isNowAtOrBelowTarget = newPrice <= targetPrice + AlertEngineService.PRICE_EPSILON;
+
+    return wasAboveTarget && isNowAtOrBelowTarget;
+  }
+
+  private shouldCreateLowestPrice(
+    newPrice: number | null,
+    priorLowestPrice: number | null,
+    hasCurrencyMismatch: boolean,
+  ): boolean {
+    if (hasCurrencyMismatch || newPrice === null || priorLowestPrice === null) {
+      return false;
+    }
+
+    return priorLowestPrice - newPrice > AlertEngineService.PRICE_EPSILON;
+  }
+
+  private formatPrice(value: number | null, currency: string | null): string {
+    if (value === null) {
+      return "N/A";
+    }
+
+    const safeCurrency = currency && currency.length === 3 ? currency.toUpperCase() : null;
+
+    if (!safeCurrency) {
+      return value.toFixed(2);
+    }
+
+    try {
+      return new Intl.NumberFormat("en-IN", {
+        style: "currency",
+        currency: safeCurrency,
+        maximumFractionDigits: 2,
+      }).format(value);
+    } catch {
+      return `${safeCurrency} ${value.toFixed(2)}`;
+    }
   }
 
   private formatTelegramMessage(params: {
@@ -94,13 +250,14 @@ export class AlertEngineService {
     productUrl: string;
     type: AlertType;
     oldPrice: number | null;
-    newPrice: number;
+    newPrice: number | null;
   }): string {
     const previous = params.oldPrice === null ? "N/A" : String(params.oldPrice);
+    const current = params.newPrice === null ? "N/A" : String(params.newPrice);
 
     return [
       `Product: ${params.productTitle}`,
-      `Price: ${params.newPrice}`,
+      `Price: ${current}`,
       `Previous: ${previous}`,
       `Alert: ${params.type}`,
       "",
@@ -110,39 +267,50 @@ export class AlertEngineService {
 
   private async createAlertWithCooldown(params: {
     watch: Watch;
-    type: AlertType;
-    title: string;
-    message: string;
+    rule: AlertRuleMatch;
     productTitle: string;
     productUrl: string;
-    oldPrice: number | null;
-    newPrice: number;
-  }): Promise<boolean> {
+  }): Promise<"created" | "skipped_cooldown" | "skipped_duplicate"> {
     const now = new Date();
-    const cooldownFrom = new Date(now.getTime() - params.watch.cooldownHours * 60 * 60 * 1000);
+    const safeCooldownHours = Math.max(0, params.watch.cooldownHours);
 
-    const existing = await this.prisma.alert.findFirst({
+    const latestSameType = await this.prisma.alert.findFirst({
       where: {
         watchId: params.watch.id,
-        type: params.type,
-        createdAt: { gte: cooldownFrom },
+        type: params.rule.type,
       },
       orderBy: { createdAt: "desc" },
     });
 
-    if (existing) {
+    if (this.isWithinCooldown(latestSameType, now, safeCooldownHours)) {
       this.logger.log(
         JSON.stringify({
           event: "alert_skipped_cooldown",
           watchId: params.watch.id,
           productId: params.watch.productId,
-          type: params.type,
-          cooldownHours: params.watch.cooldownHours,
-          latestAlertAt: existing.createdAt,
+          type: params.rule.type,
+          cooldownHours: safeCooldownHours,
+          latestAlertAt: latestSameType?.createdAt,
         }),
       );
 
-      return false;
+      return "skipped_cooldown";
+    }
+
+    // Duplicate suppression is only used when cooldown is disabled (0h),
+    // so cooldown remains the primary anti-spam mechanism.
+    if (this.shouldSkipDuplicateRecent(latestSameType, params.rule, now, safeCooldownHours)) {
+      this.logger.log(
+        JSON.stringify({
+          event: "alert_skipped_duplicate_recent",
+          watchId: params.watch.id,
+          productId: params.watch.productId,
+          type: params.rule.type,
+          latestAlertAt: latestSameType?.createdAt,
+        }),
+      );
+
+      return "skipped_duplicate";
     }
 
     const created = await this.prisma.alert.create({
@@ -150,21 +318,73 @@ export class AlertEngineService {
         userId: params.watch.userId,
         productId: params.watch.productId,
         watchId: params.watch.id,
-        type: params.type,
-        title: params.title,
-        message: params.message,
-        oldPrice: params.oldPrice,
-        newPrice: params.newPrice,
+        type: params.rule.type,
+        title: params.rule.title,
+        message: params.rule.message,
+        oldPrice: params.rule.oldPrice,
+        newPrice: params.rule.newPrice,
       },
     });
 
     this.logCreatedAlert(created, params.watch.id);
-    await this.notifyTelegram(created, params.watch, params.productTitle, params.productUrl);
+    await this.notifyTelegram(created, params.watch, params.productTitle, params.productUrl, params.rule);
 
-    return true;
+    return "created";
   }
 
-  private async notifyTelegram(alert: Alert, watch: Watch, productTitle: string, productUrl: string): Promise<void> {
+  private isWithinCooldown(
+    latestSameType: Pick<Alert, "createdAt"> | null,
+    now: Date,
+    cooldownHours: number,
+  ): boolean {
+    if (!latestSameType || cooldownHours <= 0) {
+      return false;
+    }
+
+    const cooldownMs = cooldownHours * 60 * 60 * 1000;
+    return now.getTime() - latestSameType.createdAt.getTime() < cooldownMs;
+  }
+
+  private shouldSkipDuplicateRecent(
+    latestSameType: Pick<Alert, "createdAt" | "oldPrice" | "newPrice"> | null,
+    rule: Pick<AlertRuleMatch, "oldPrice" | "newPrice">,
+    now: Date,
+    cooldownHours: number,
+  ): boolean {
+    if (!latestSameType || cooldownHours > 0) {
+      return false;
+    }
+
+    const isRecent = now.getTime() - latestSameType.createdAt.getTime() <= AlertEngineService.DUPLICATE_WINDOW_MS;
+    if (!isRecent) {
+      return false;
+    }
+
+    return (
+      this.isSamePrice(latestSameType.oldPrice, rule.oldPrice) &&
+      this.isSamePrice(latestSameType.newPrice, rule.newPrice)
+    );
+  }
+
+  private isSamePrice(left: number | null, right: number | null): boolean {
+    if (left === null && right === null) {
+      return true;
+    }
+
+    if (left === null || right === null) {
+      return false;
+    }
+
+    return Math.abs(left - right) <= AlertEngineService.PRICE_EPSILON;
+  }
+
+  private async notifyTelegram(
+    alert: Alert,
+    watch: Watch,
+    productTitle: string,
+    productUrl: string,
+    rule: AlertRuleMatch,
+  ): Promise<void> {
     const connection = await this.prisma.telegramConnection.findUnique({
       where: { userId: watch.userId },
     });
@@ -177,8 +397,8 @@ export class AlertEngineService {
       productTitle,
       productUrl,
       type: alert.type as AlertType,
-      oldPrice: alert.oldPrice,
-      newPrice: alert.newPrice ?? 0,
+      oldPrice: rule.oldPrice,
+      newPrice: rule.newPrice,
     });
 
     try {

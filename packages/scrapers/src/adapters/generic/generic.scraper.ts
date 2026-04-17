@@ -14,6 +14,6 @@ export class GenericScraper implements Scraper {
 
   async scrape(url: string): Promise<ScraperResult> {
     const html = await fetchProductHtml(url);
-    return parseHtmlToResult(html, "generic");
+    return parseHtmlToResult(html, url, "Generic");
   }
 }

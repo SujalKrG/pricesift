@@ -19,6 +19,7 @@ export interface SyncStats {
 export class ProductSyncService {
   private readonly logger = new Logger(ProductSyncService.name);
   private readonly scraperRegistry = new ScraperRegistry();
+  private static readonly PRICE_EPSILON = 0.01;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -98,65 +99,72 @@ export class ProductSyncService {
     }
 
     const now = new Date();
-    const priceChanged = product.currentPrice !== scraped.price;
+    const priceChanged = this.hasMeaningfulPriceChange(product.currentPrice, scraped.price);
     const stockChanged = product.currentInStock !== scraped.inStock;
+    const currencyChanged = product.currency !== scraped.currency;
 
     if (priceChanged || stockChanged) {
-      const priorLowest = await this.prisma.productSnapshot.aggregate({
+      const historical = await this.prisma.productSnapshot.aggregate({
         where: { productId: product.id },
         _min: { price: true },
       });
+      // `historical._min.price` is computed before we write this run's snapshot,
+      // so lowest-price evaluation compares against prior history only.
 
-      await this.prisma.$transaction(async (tx) => {
-        await tx.product.update({
-          where: { id: product.id },
-          data: {
-            currentPrice: scraped.price,
-            currentInStock: scraped.inStock,
-            lastCheckedAt: now,
-            ...(priceChanged ? { lastPriceChangedAt: now } : {}),
+      await this.prisma.product.update({
+        where: { id: product.id },
+        data: {
+          currentPrice: scraped.price,
+          currentInStock: scraped.inStock,
+          lastCheckedAt: now,
+          ...(currencyChanged ? { currency: scraped.currency } : {}),
+          ...(priceChanged ? { lastPriceChangedAt: now } : {}),
+          snapshots: {
+            create: {
+              price: scraped.price,
+              currency: scraped.currency,
+              inStock: scraped.inStock,
+              capturedAt: now,
+            },
           },
-        });
-
-        await tx.productSnapshot.create({
-          data: {
-            productId: product.id,
-            price: scraped.price,
-            currency: scraped.currency,
-            inStock: scraped.inStock,
-            capturedAt: now,
-          },
-        });
+        },
       });
 
-      if (priceChanged) {
-        try {
-          const createdAlerts = await this.alertEngine.evaluatePriceAlerts({
+      try {
+        const alertSummary = await this.alertEngine.evaluateProductAlerts({
+          productId: product.id,
+          productTitle: product.title,
+          productUrl: product.url,
+          oldPrice: product.currentPrice,
+          newPrice: scraped.price,
+          oldInStock: product.currentInStock,
+          newInStock: scraped.inStock,
+          oldCurrency: product.currency,
+          newCurrency: scraped.currency,
+          priorLowestPrice: historical._min.price ?? null,
+        });
+
+        this.logger.log(
+          JSON.stringify({
+            event: "alerts_evaluated",
             productId: product.id,
             productTitle: product.title,
-            productUrl: product.url,
             oldPrice: product.currentPrice,
             newPrice: scraped.price,
-            priorLowestPrice: priorLowest._min.price ?? null,
-          });
-
-          this.logger.log(
-            JSON.stringify({
-              event: "alerts_evaluated",
-              productId: product.id,
-              createdAlerts,
-            }),
-          );
-        } catch (error: unknown) {
-          const message = error instanceof Error ? error.message : "Unknown error";
-          this.logger.error(
-            JSON.stringify({
-              event: "alerts_evaluation_failed",
-              productId: product.id,
-              message,
-            }),
-          );
-        }
+            oldStock: product.currentInStock,
+            newStock: scraped.inStock,
+            ...alertSummary,
+          }),
+        );
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : "Unknown error";
+        this.logger.error(
+          JSON.stringify({
+            event: "alerts_evaluation_failed",
+            productId: product.id,
+            message,
+          }),
+        );
       }
 
       this.logger.log(
@@ -190,5 +198,17 @@ export class ProductSyncService {
     );
 
     return false;
+  }
+
+  private hasMeaningfulPriceChange(previous: number | null, next: number | null): boolean {
+    if (previous === null && next === null) {
+      return false;
+    }
+
+    if (previous === null || next === null) {
+      return true;
+    }
+
+    return Math.abs(previous - next) > ProductSyncService.PRICE_EPSILON;
   }
 }

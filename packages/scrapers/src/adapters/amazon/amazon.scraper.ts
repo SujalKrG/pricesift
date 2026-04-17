@@ -16,6 +16,6 @@ export class AmazonScraper implements Scraper {
 
   async scrape(url: string): Promise<ScraperResult> {
     const html = await fetchProductHtml(url);
-    return parseHtmlToResult(html, "amazon");
+    return parseHtmlToResult(html, url, "Amazon");
   }
 }

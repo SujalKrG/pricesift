@@ -1,12 +1,13 @@
 import type { Scraper } from "../base/scraper.interface";
 import { UnsupportedUrlError } from "../base/scraper-result";
 import { AmazonScraper } from "../adapters/amazon/amazon.scraper";
+import { FlipkartScraper } from "../adapters/flipkart/flipkart.scraper";
 import { GenericScraper } from "../adapters/generic/generic.scraper";
 
 export class ScraperRegistry {
   private readonly genericScraper: Scraper;
 
-  constructor(private readonly scrapers: Scraper[] = [new AmazonScraper()], genericScraper: Scraper = new GenericScraper()) {
+  constructor(private readonly scrapers: Scraper[] = [new AmazonScraper(), new FlipkartScraper()], genericScraper: Scraper = new GenericScraper()) {
     this.genericScraper = genericScraper;
   }
 
