@@ -1,1 +1,2 @@
-export * from "./client";
+export * from "./client.js";
+export { PrismaClient } from "@prisma/client";

@@ -1,3 +1,3 @@
-export * from "./constants/stores";
-export * from "./schemas/product.schema";
-export * from "./types/product";
+export * from "./constants/stores.js";
+export * from "./schemas/product.schema.js";
+export * from "./types/product.js";

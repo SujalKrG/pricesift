@@ -1,9 +1,4 @@
-export interface ScraperResult {
-  title: string;
-  price: number;
-  currency: string;
-  available: boolean;
-}
+import type { ScraperResult } from "./scraper-result";
 
 export interface Scraper {
   canHandle(url: string): boolean;

@@ -8,3 +8,4 @@ coverage
 dist
 .next
 .DS_Store
+*.tsbuildinfo

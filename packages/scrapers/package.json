@@ -2,8 +2,7 @@
   "name": "@pricesift/scrapers",
   "private": true,
   "version": "0.1.0",
-  "type": "module",
-  "main": "./src/index.ts",
+  "main": "./dist/index.js",
   "types": "./src/index.ts",
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -12,10 +11,10 @@
     "clean": "powershell -Command \"if (Test-Path dist) { Remove-Item dist -Recurse -Force }\""
   },
   "dependencies": {
-    "@pricesift/shared": "workspace:*",
     "cheerio": "^1.1.2"
   },
   "devDependencies": {
-    "typescript": "^5.9.3"
+    "@types/node": "^24.0.0",
+    "typescript": "^6.0.3"
   }
 }

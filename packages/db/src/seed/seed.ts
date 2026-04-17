@@ -1,13 +1,12 @@
 import "dotenv/config";
-import { dbClient } from "../client";
+import { dbClient } from "../client.js";
 
 async function seed() {
   await dbClient.user.upsert({
     where: { email: "admin@pricesift.local" },
-    update: { name: "Admin User" },
+    update: {},
     create: {
       email: "admin@pricesift.local",
-      name: "Admin User",
     },
   });
 }
