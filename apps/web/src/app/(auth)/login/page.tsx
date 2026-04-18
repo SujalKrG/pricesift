@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+
 export default function LoginPage() {
-  return <main>Login</main>;
+  redirect("/sign-in");
 }

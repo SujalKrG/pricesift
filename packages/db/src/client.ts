@@ -10,4 +10,12 @@ export function createPrismaClient(connectionString = process.env.DATABASE_URL) 
   return new PrismaClient({ adapter });
 }
 
-export const dbClient = createPrismaClient();
+let dbClientSingleton: PrismaClient | undefined;
+
+export function getDbClient() {
+  if (!dbClientSingleton) {
+    dbClientSingleton = createPrismaClient();
+  }
+
+  return dbClientSingleton;
+}

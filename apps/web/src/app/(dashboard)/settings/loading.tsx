@@ -2,7 +2,7 @@ import { DashboardShell } from "@/components/layout/dashboard-shell";
 
 export default function SettingsLoading() {
   return (
-    <DashboardShell userId="" searchQuery="" activeFilter="all" activeNav="settings">
+    <DashboardShell searchQuery="" activeFilter="all" activeNav="settings">
       <div className="space-y-6 animate-pulse">
         <div className="h-10 w-52 rounded-lg bg-[#2a2a2a]" />
         <div className="h-4 w-80 rounded-lg bg-[#222]" />
@@ -21,4 +21,3 @@ export default function SettingsLoading() {
     </DashboardShell>
   );
 }
-

@@ -1,9 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { SignOutButton } from "@/components/auth/sign-out-button";
 
 interface DashboardShellProps {
   children: ReactNode;
-  userId: string;
   searchQuery: string;
   activeFilter: string;
   activeNav?: "watchlist" | "alerts" | "insights" | "feed" | "settings";
@@ -20,16 +20,7 @@ function iconClass() {
   return "material-symbols-outlined align-middle";
 }
 
-export function DashboardShell({ children, userId, searchQuery, activeFilter, activeNav = "watchlist" }: DashboardShellProps) {
-  const filterHref = (value: string) => {
-    const params = new URLSearchParams();
-    if (searchQuery) {
-      params.set("q", searchQuery);
-    }
-    params.set("filter", value);
-    return `/dashboard?${params.toString()}`;
-  };
-
+export function DashboardShell({ children, searchQuery, activeFilter, activeNav = "watchlist" }: DashboardShellProps) {
   return (
     <div className="min-h-screen bg-[#131313] text-[#e5e2e1]">
       <header className="fixed top-0 z-50 flex w-full items-center justify-between bg-[#131313]/60 px-6 py-4 shadow-[0_40px_40px_-15px_rgba(59,130,246,0.04)] backdrop-blur-xl md:px-8">
@@ -59,6 +50,7 @@ export function DashboardShell({ children, userId, searchQuery, activeFilter, ac
           <button className="rounded-full p-2 text-[#adc6ff] transition-colors hover:bg-[#2a2a2a]" aria-label="Notifications">
             <span className={iconClass()}>notifications</span>
           </button>
+          <SignOutButton />
           <div className="h-8 w-8 overflow-hidden rounded-full border border-[#424754]/30 bg-[#2a2a2a]" aria-hidden>
             <div className="h-full w-full bg-gradient-to-br from-[#adc6ff] to-[#4d8eff] opacity-80" />
           </div>

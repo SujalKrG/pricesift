@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+
 export default function RegisterPage() {
-  return <main>Register</main>;
+  redirect("/sign-up");
 }

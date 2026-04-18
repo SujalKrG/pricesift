@@ -1,5 +1,7 @@
 import "dotenv/config";
-import { dbClient } from "../client.js";
+import { getDbClient } from "../client.js";
+
+const dbClient = getDbClient();
 
 async function seed() {
   await dbClient.user.upsert({

@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { ProductDetailView } from "@/components/products/detail/product-detail-view";
+import { requireServerSession } from "@/lib/auth/session";
 import { getProductById, getProductSnapshots } from "@/lib/api-client/endpoints/products";
-import { resolveActiveUserContext } from "@/lib/user-context/resolve-active-user";
 
 export const dynamic = "force-dynamic";
 
@@ -31,26 +31,15 @@ function rangeToLimit(range: RangeKey): number {
 interface ProductPageProps {
   params: Promise<{ productId: string }>;
   searchParams: Promise<{
-    userId?: string;
     range?: string;
   }>;
 }
 
 export default async function ProductPage({ params, searchParams }: ProductPageProps) {
   const [{ productId }, resolvedSearch] = await Promise.all([params, searchParams]);
-  const { userId } = await resolveActiveUserContext(resolvedSearch);
+  const session = await requireServerSession();
+  const userId = session.user.id;
   const range: RangeKey = isRangeKey(resolvedSearch.range) ? resolvedSearch.range : "90d";
-
-  if (!userId) {
-    return (
-      <DashboardShell userId="" searchQuery="" activeFilter="all">
-        <div className="rounded-xl border border-[#ffb4ab]/30 bg-[#3a2020] p-6 text-[#ffdad6]">
-          <p className="font-[Manrope] text-lg font-bold">We couldn&apos;t load your workspace.</p>
-          <p className="mt-2 text-sm text-[#ffdad6]/80">Please reopen PriceSift from your dashboard.</p>
-        </div>
-      </DashboardShell>
-    );
-  }
 
   try {
     const [product, snapshots] = await Promise.all([
@@ -59,7 +48,7 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
     ]);
 
     return (
-      <DashboardShell userId={userId} searchQuery="" activeFilter="all">
+      <DashboardShell searchQuery="" activeFilter="all">
         <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
             <p className="mb-2 text-sm font-medium uppercase tracking-wide text-[#adc6ff]">Product Intelligence</p>
@@ -81,7 +70,7 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
     const message = error instanceof Error ? error.message : "Failed to load product detail";
 
     return (
-      <DashboardShell userId={userId} searchQuery="" activeFilter="all">
+      <DashboardShell searchQuery="" activeFilter="all">
         <div className="rounded-xl border border-[#ffb4ab]/30 bg-[#3a2020] p-6 text-[#ffdad6]">
           <p className="font-[Manrope] text-lg font-bold">Unable to load product detail</p>
           <p className="mt-2 text-sm text-[#ffdad6]/80">{message}</p>

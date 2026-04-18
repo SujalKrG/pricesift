@@ -1,14 +1,13 @@
 import { WatchlistEmptyState } from "@/components/dashboard/empty-state";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { WatchlistGrid } from "@/components/products/watchlist-grid";
+import { requireServerSession } from "@/lib/auth/session";
 import { getProductsByUser } from "@/lib/api-client/endpoints/products";
-import { resolveActiveUserContext } from "@/lib/user-context/resolve-active-user";
 
 export const dynamic = "force-dynamic";
 
 interface DashboardPageProps {
   searchParams: Promise<{
-    userId?: string;
     q?: string;
     filter?: string;
   }>;
@@ -16,16 +15,12 @@ interface DashboardPageProps {
 
 export default async function DashboardPage({ searchParams }: DashboardPageProps) {
   const resolved = await searchParams;
-  const { userId } = await resolveActiveUserContext(resolved);
-  const resolvedUserId = userId ?? "";
+  const session = await requireServerSession();
+  const resolvedUserId = session.user.id;
   const searchQuery = resolved.q?.trim() ?? "";
   const activeFilter = resolved.filter?.trim() || "all";
 
   let errorMessage: string | null = null;
-
-  if (!userId) {
-    errorMessage = "We couldn't load your workspace. Please reopen PriceSift from your dashboard.";
-  }
 
   const products = !errorMessage
     ? await getProductsByUser(resolvedUserId).catch((error: unknown) => {
@@ -54,7 +49,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
   });
 
   return (
-    <DashboardShell userId={resolvedUserId} searchQuery={searchQuery} activeFilter={activeFilter}>
+    <DashboardShell searchQuery={searchQuery} activeFilter={activeFilter}>
       <div className="mb-12 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
         <div>
           <p className="mb-2 text-sm font-medium uppercase tracking-wide text-[#adc6ff]">Personalized Curation</p>
